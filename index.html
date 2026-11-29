@@ -214,7 +214,7 @@ bName=()=>D.s.name.trim()||'محطة الوقود والخدمات',
 bEn=()=>D.s.nameEn.trim()||'ENERGY FUEL STATION',
 byId=(arr,id)=>arr.find(x=>x.id===id)||null,
 isAdmin=()=>curUser&&curUser.role==='admin',
-can=p=>isAdmin()||!!(curUser?.perms?.[p]),
+can=p=>isAdmin()||(p==='del'&&!!(curUser?.perms?.del)),
 who=()=>({by:curUser?curUser.name:'مدير المحطة',byId:curUser?curUser.id:'u_admin'}),
 byBadge=n=>n?`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 text-[10px] font-bold">• ${esc(n)}</span>`:'',
 catStyle=c=>c==='وقود'?'bg-amber-100 text-amber-900 border-amber-300':c==='غاز'?'bg-sky-100 text-sky-900 border-sky-300':c==='زيوت وفلاتر'?'bg-emerald-100 text-emerald-900 border-emerald-300':c==='دواليب وبنشر'?'bg-zinc-200 text-zinc-900 border-zinc-300':'bg-violet-100 text-violet-900 border-violet-300',
@@ -262,14 +262,13 @@ function doLogin(e){
   curUser=u;try{localStorage.setItem(UKEY,u.id);}catch{}
   $('login-screen').classList.add('hidden');
   logAct('sys','تسجيل دخول',`دخل ${u.name} (${u.role==='admin'?'مدير':u.title||'موظف'})`,'',{summary:[['الموظف',u.name],['الصفة',u.role==='admin'?'مدير المحطة':(u.title||'موظف')]]});
-  go('dashboard');toast(`أهلاً ${u.name}`);
+  go(isAdmin()?'dashboard':'orders');toast(`أهلاً ${u.name}`);
 }
 function logout(){
   if(curUser)logAct('sys','تسجيل خروج',`خرج ${curUser.name}`);
   curUser=null;try{localStorage.removeItem(UKEY);}catch{}
   closeM();drw(0);showLogin();
 }
-
 function waClean(ph){let d=String(ph||'').replace(/[^\d]/g,'');if(!d)return'';if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('09')&&d.length===10)d='963'+d.slice(1);return d;}
 function openWA(ph,msg=''){const n=waClean(ph),t=msg?`?text=${encodeURIComponent(msg)}`:'';window.open(n?`https://wa.me/${n}${t}`:`https://wa.me/${t}`,'_blank');}
 const waBtn=(ph,lbl='واتساب')=>`<button onclick="openWA('${esc(ph||'')}')" class="btn b-gn">${lbl}</button>`;
@@ -376,12 +375,13 @@ function docBanner(ar,en,numTxt,dtTxt,accent='#d97706'){
 }
 
 function go(v){
-  if((v==='staff'||v==='notifications')&&!isAdmin()){toast('هذا القسم للمدير فقط','warn');return;}
-  if(v==='settings'&&!can('set')){toast('لا تملك الصلاحية','warn');return;}
+  if(!isAdmin()&&v!=='orders'&&v!=='warehouse'){
+    view='orders';drw(0);window.scrollTo(0,0);render();return;
+  }
   view=v;drw(0);window.scrollTo(0,0);render();
 }
-function openCust(id,t='inv'){selC=id;tabC=t;go('cdetail');}
-function openSup(id,t='debts'){selS=id;tabS=t;go('sdetail');}
+function openCust(id,t='inv'){if(!isAdmin())return;selC=id;tabC=t;go('cdetail');}
+function openSup(id,t='debts'){if(!isAdmin())return;selS=id;tabS=t;go('sdetail');}
 
 function renderChrome(){
   const st=dashStats(),hl=view==='cdetail'?'customers':view==='sdetail'?'suppliers':view,unread=isAdmin()?D.logs.filter(l=>!l.read).length:0;
@@ -392,16 +392,17 @@ function renderChrome(){
   $('top-logo').innerHTML=logoHtml;$('drw-logo').innerHTML=logoHtml;
   $('drw-user').innerHTML=curUser?`<div class="min-w-0"><div class="text-xs font-black text-white truncate">${esc(curUser.name)}</div><div class="text-[10px] text-amber-400 font-bold">${isAdmin()?'مدير المحطة':esc(curUser.title||'موظف')}</div></div><button onclick="logout()" class="btn bg-zinc-800 text-zinc-200 text-[10px]">تبديل</button>`:'';
   updNotifBadge();
-  const allowed=NAV.filter(([k])=>(k!=='staff'||isAdmin())&&(k!=='notifications'||isAdmin())&&(k!=='settings'||can('set')));
+  const allowed=isAdmin()?NAV:NAV.filter(([k])=>k==='orders'||k==='warehouse');
   const badgeFor=k=>k==='debts'&&st.debtors.length?`<span class="num text-[10px] bg-rose-600 text-white px-1.5 rounded-full">${st.debtors.length}</span>`:k==='suppliers'&&st.openBonds?`<span class="num text-[10px] bg-orange-500 text-white px-1.5 rounded-full">${st.openBonds}</span>`:k==='warehouse'&&st.low.length?`<span class="num text-[10px] bg-amber-500 text-zinc-950 px-1.5 rounded-full">${st.low.length}</span>`:k==='notifications'&&unread?`<span class="num text-[10px] bg-rose-600 text-white px-1.5 rounded-full">${unread}</span>`:'';
   $('top-nav').innerHTML=allowed.map(([k,lbl,ic,ac])=>`<button onclick="go('${k}')" class="px-3 py-2 rounded-xl font-extrabold cursor-pointer shrink-0 flex items-center gap-1.5 transition ${hl===k?ac+' shadow':'text-zinc-300 hover:bg-zinc-800'}"><span>${ic}</span><span>${lbl}</span>${badgeFor(k)}</button>`).join('');
   $('drw-nav').innerHTML=allowed.map(([k,lbl,ic,ac])=>`<button onclick="go('${k}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-extrabold cursor-pointer ${hl===k?ac:'text-zinc-300 hover:bg-zinc-800'}"><span class="flex items-center gap-2.5"><span>${ic}</span><span>${lbl}</span></span>${badgeFor(k)}</button>`).join('');
-  const mItems=[['dashboard','الرئيسية','●'],['orders','المبيعات','■'],['warehouse','الخزانات','▣'],['suppliers','الموردون','⇄']];
-  $('mnav').innerHTML=mItems.map(([k,l,ic])=>`<button onclick="go('${k}')" class="flex flex-col items-center px-2.5 py-1 rounded-xl ${hl===k?'text-amber-400 bg-zinc-800':'text-zinc-400'}"><span class="text-sm">${ic}</span><span>${l}</span></button>`).join('')+'<button onclick="drw(1)" class="flex flex-col items-center px-2.5 py-1 rounded-xl text-zinc-400"><span class="text-sm">≡</span><span>القائمة</span></button>';
+  const mItems=isAdmin()?[['dashboard','الرئيسية','●'],['orders','المبيعات','■'],['warehouse','الخزانات','▣'],['suppliers','الموردون','⇄']]:[['orders','المبيعات','■'],['warehouse','المستودع','▣']];
+  $('mnav').innerHTML=mItems.map(([k,l,ic])=>`<button onclick="go('${k}')" class="flex flex-col items-center px-2.5 py-1 rounded-xl ${hl===k?'text-amber-400 bg-zinc-800':'text-zinc-400'}"><span class="text-sm">${ic}</span><span>${l}</span></button>`).join('')+(isAdmin()?'<button onclick="drw(1)" class="flex flex-col items-center px-2.5 py-1 rounded-xl text-zinc-400"><span class="text-sm">≡</span><span>القائمة</span></button>':'<button onclick="openOrdModal()" class="flex flex-col items-center px-2.5 py-1 rounded-xl text-amber-400"><span class="text-sm">+</span><span>بيع جديد</span></button>');
 }
 
 function render(){
   if(!curUser){showLogin();return;}
+  if(!isAdmin()&&view!=='orders'&&view!=='warehouse')view='orders';
   renderChrome();const m=$('main');
   if(view==='dashboard')m.innerHTML=vDash();
   else if(view==='orders'){m.innerHTML=vOrdShell();rOrdList();}
@@ -429,7 +430,7 @@ function vDash(){
     <button onclick="openExpModal()" class="btn b-rd py-3 text-xs shadow-sm">- تسجيل مصروف</button>
   </div>
 
-  ${can('fin')?`<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="panel p-4 border-t-4 border-amber-500 bg-gradient-to-b from-amber-50/50 to-white">
       <div class="text-xs font-extrabold text-amber-800">مبيعات اليوم</div>
       <div class="text-xl font-black text-zinc-900 mt-1">${cf(s.todaySales)}</div>
@@ -450,7 +451,7 @@ function vDash(){
       <div class="text-xl font-black text-orange-700 mt-1">${cf(s.payables)}</div>
       <div class="text-[11px] text-zinc-500 mt-1">سندات قائمة: <strong class="num text-rose-700">${s.openBonds}</strong></div>
     </div>
-  </div>`:`<div class="panel p-5 bg-[#18181b] text-white flex justify-between items-center border-r-4 border-amber-500"><div><div class="text-xs text-amber-400 font-bold">وردية نشطة</div><div class="text-xl font-black">${esc(curUser.name)}</div><div class="text-xs text-zinc-400">${esc(curUser.title||'موظف محطة')} • جميع العمليات تسجل باسمك</div></div><button onclick="openMeterModal()" class="btn b-am text-zinc-950 py-2.5 px-4">تسجيل عداد مضخة</button></div>`}
+  </div>
 
   <div class="panel p-4 space-y-3">
     <div class="flex items-center justify-between">
@@ -467,13 +468,13 @@ function vDash(){
     }).join('')}</div>`}
   </div>
 
-  <div class="grid grid-cols-1 ${isAdmin()?'lg:grid-cols-2':''} gap-4">
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
     <div class="panel overflow-hidden"><div class="px-4 py-3 bg-[#18181b] text-white flex justify-between items-center"><h3 class="font-extrabold text-sm text-amber-400">أحدث المبيعات والفواتير</h3><button onclick="go('orders')" class="text-xs font-bold text-zinc-300 cursor-pointer">الكل ←</button></div>
       ${!rec.length?'<div class="p-8 text-center text-zinc-400 text-xs">لا توجد مبيعات بعد</div>':`<div class="divide-y divide-stone-200">${rec.map(o=>{const[lb,cl]=stBadge(o.st,o.pm);return`<div class="p-3.5 flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-extrabold text-sm"><span class="num">${esc(o.num)}</span> ${o.invNum?`<span class="text-emerald-700 num">→ ${esc(o.invNum)}</span>`:''} <span class="text-xs font-normal text-zinc-400 num">• ${esc(fmtDate(o.date))}</span></div><div class="text-xs font-bold text-zinc-700 flex items-center gap-1.5 flex-wrap mt-0.5"><span>${esc(o.cname||'زبون نقدي')}</span>${byBadge(o.by)}</div></div><div class="flex items-center gap-1.5 shrink-0"><span class="font-black text-sm">${cf(o.total)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span><button onclick="issueOrPrevInv('${o.id}')" class="btn b-dk">${o.invId?'الفاتورة':'إصدار'}</button></div></div>`;}).join('')}</div>`}
     </div>
-    ${isAdmin()?`<div class="panel overflow-hidden"><div class="px-4 py-3 bg-[#18181b] text-white flex justify-between items-center"><h3 class="font-extrabold text-sm text-rose-400">سجل الرقابة والإشعارات</h3><button onclick="go('notifications')" class="text-xs font-bold text-zinc-300 cursor-pointer">الكل ←</button></div>
+    <div class="panel overflow-hidden"><div class="px-4 py-3 bg-[#18181b] text-white flex justify-between items-center"><h3 class="font-extrabold text-sm text-rose-400">سجل الرقابة والإشعارات</h3><button onclick="go('notifications')" class="text-xs font-bold text-zinc-300 cursor-pointer">الكل ←</button></div>
       ${!recLogs.length?'<div class="p-8 text-center text-zinc-400 text-xs">لا توجد إشعارات بعد</div>':`<div class="divide-y divide-stone-200">${recLogs.map(l=>{const[clb,ccl]=LOG_CATS[l.cat]||LOG_CATS.sys;return`<div onclick="openNotifReport('${l.id}')" class="p-3 flex justify-between gap-2 cursor-pointer hover:bg-stone-50 ${l.read?'':'bg-amber-50/50 border-r-4 border-rose-600'}"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${ccl}">${clb}</span><span class="text-xs font-extrabold">${esc(l.act)}</span>${l.ref?`<span class="num text-[10px] font-black text-amber-800">${esc(l.ref)}</span>`:''}</div><div class="text-[11px] text-zinc-600 truncate mt-0.5">${esc(l.det)}</div></div><div class="text-left shrink-0 text-[10px]"><div class="font-bold text-zinc-800">${esc(l.uname)}</div><div class="text-zinc-400 num">${esc(l.tm)}</div></div></div>`;}).join('')}</div>`}
-    </div>`:''}
+    </div>
   </div>`;
 }
 
@@ -551,12 +552,15 @@ function saveMeter(e){
 }
 function vOrdShell(){
   const pd=D.ord.reduce((a,o)=>a+(Number(o.paid)||0),0),rm=D.ord.reduce((a,o)=>a+(Number(o.rem)||0),0);
-  return `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+  return `${isAdmin()?`<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500 font-bold">عمليات البيع</div><div class="text-lg font-black mt-1 num">${D.ord.length}</div></div>
     <div class="panel p-3.5 border-r-4 border-zinc-800"><div class="text-xs text-zinc-500 font-bold">الفواتير الرسمية</div><div class="text-lg font-black mt-1 num">${D.invs.length}</div></div>
     <div class="panel p-3.5 border-r-4 border-emerald-600"><div class="text-xs text-zinc-500 font-bold">المقبوض</div><div class="text-lg font-black text-emerald-700 mt-1">${cf(pd)}</div></div>
     <div class="panel p-3.5 border-r-4 border-rose-600"><div class="text-xs text-zinc-500 font-bold">الآجل (دين)</div><div class="text-lg font-black text-rose-600 mt-1">${cf(rm)}</div></div>
-  </div>
+  </div>`:`<div class="grid grid-cols-2 gap-3">
+    <div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500 font-bold">عمليات البيع</div><div class="text-lg font-black mt-1 num">${D.ord.length}</div></div>
+    <div class="panel p-3.5 border-r-4 border-zinc-800"><div class="text-xs text-zinc-500 font-bold">الفواتير الرسمية</div><div class="text-lg font-black mt-1 num">${D.invs.length}</div></div>
+  </div>`}
   <div class="panel p-1.5 grid grid-cols-2 gap-1.5 text-xs font-extrabold">
     <button onclick="tabOrd='ord';render()" class="py-2 rounded-xl cursor-pointer ${tabOrd==='ord'?'bg-[#18181b] text-amber-400':'text-zinc-600'}">عمليات البيع والطلبيات (<span class="num">${D.ord.length}</span>)</button>
     <button onclick="tabOrd='invs';render()" class="py-2 rounded-xl cursor-pointer ${tabOrd==='invs'?'bg-amber-500 text-zinc-950':'text-zinc-600'}">الفواتير الصادرة (<span class="num">${D.invs.length}</span>)</button>
@@ -577,16 +581,16 @@ function rOrdList(){
   const el=$('ord-list');if(!el)return;const q=F.oq.trim().toLowerCase();
   if(tabOrd==='invs'){
     const list=D.invs.filter(v=>!q||(v.invNum||'').toLowerCase().includes(q)||(v.cname||'').toLowerCase().includes(q)||(v.by||'').toLowerCase().includes(q)||(v.ordNums||[]).join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.ts||0)-(a.ts||0));
-    el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد فواتير بعد</div>':`<div class="space-y-2.5">${list.map(v=>{const[lb,cl]=stBadge(v.st,v.pm);return`<div class="panel p-3.5 border-r-4 border-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="space-y-0.5 min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-black text-sm text-zinc-900">فاتورة <span class="num text-amber-700">${esc(v.invNum)}</span></span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span><span class="text-xs text-zinc-400 num">${esc(fmtDate(v.date))}</span>${byBadge(v.by)}</div><div class="text-sm font-bold">${v.cid?`<button onclick="openCust('${v.cid}')" class="text-blue-700 cursor-pointer">${esc(v.cname)}</button>`:esc(v.cname||'زبون نقدي')}</div><div class="text-xs text-zinc-500">العمليات (<span class="num">${(v.ordNums||[]).length}</span>): <span class="num">${esc((v.ordNums||[]).join(' ، '))}</span></div>${itemChips(v.items)}</div><div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0"><div class="flex gap-3 text-xs"><div><span class="text-zinc-400 block">الإجمالي</span><strong>${cf(v.total)}</strong></div><div><span class="text-zinc-400 block">المدفوع</span><strong class="text-emerald-700">${cf(v.paid)}</strong></div><div><span class="text-zinc-400 block">المتبقي</span><strong class="${v.rem>0?'text-rose-600':'text-zinc-400'}">${cf(v.rem)}</strong></div></div><div class="flex gap-1.5"><button onclick="prevInv('${v.id}')" class="btn b-dk text-amber-300">عرض الفاتورة</button>${can('del')?`<button onclick="delInv('${v.id}')" class="btn b-rs">حذف</button>`:''}</div></div></div>`;}).join('')}</div>`;
+    el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد فواتير بعد</div>':`<div class="space-y-2.5">${list.map(v=>{const[lb,cl]=stBadge(v.st,v.pm);return`<div class="panel p-3.5 border-r-4 border-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="space-y-0.5 min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-black text-sm text-zinc-900">فاتورة <span class="num text-amber-700">${esc(v.invNum)}</span></span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span><span class="text-xs text-zinc-400 num">${esc(fmtDate(v.date))}</span>${byBadge(v.by)}</div><div class="text-sm font-bold">${(isAdmin()&&v.cid)?`<button onclick="openCust('${v.cid}')" class="text-blue-700 cursor-pointer">${esc(v.cname)}</button>`:esc(v.cname||'زبون نقدي')}</div><div class="text-xs text-zinc-500">العمليات (<span class="num">${(v.ordNums||[]).length}</span>): <span class="num">${esc((v.ordNums||[]).join(' ، '))}</span></div>${itemChips(v.items)}</div><div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0"><div class="flex gap-3 text-xs"><div><span class="text-zinc-400 block">الإجمالي</span><strong>${cf(v.total)}</strong></div><div><span class="text-zinc-400 block">المدفوع</span><strong class="text-emerald-700">${cf(v.paid)}</strong></div><div><span class="text-zinc-400 block">المتبقي</span><strong class="${v.rem>0?'text-rose-600':'text-zinc-400'}">${cf(v.rem)}</strong></div></div><div class="flex gap-1.5"><button onclick="prevInv('${v.id}')" class="btn b-dk text-amber-300">عرض الفاتورة</button>${can('del')?`<button onclick="delInv('${v.id}')" class="btn b-rs">حذف</button>`:''}</div></div></div>`;}).join('')}</div>`;
     return;
   }
   const list=D.ord.filter(o=>(F.os==='all'||o.st===F.os)&&(!q||(o.num||'').toLowerCase().includes(q)||(o.invNum||'').toLowerCase().includes(q)||(o.cname||'').toLowerCase().includes(q)||(o.by||'').toLowerCase().includes(q))).sort((a,b)=>(b.ts||0)-(a.ts||0));
-  el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد مبيعات</div>':`<div class="space-y-2.5">${list.map(o=>{const[lb,cl]=stBadge(o.st,o.pm);return`<div class="panel p-3.5 border-r-4 border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="space-y-0.5 min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-black text-sm num">${esc(o.num)}</span>${o.invNum?`<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold num">${esc(o.invNum)}</span>`:'<span class="px-2 py-0.5 rounded bg-stone-100 text-zinc-600 text-[10px] font-bold">غير مفوترة</span>'}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span><span class="text-xs text-zinc-400 num">${esc(fmtDate(o.date))}</span>${byBadge(o.by)}</div><div class="text-sm font-bold">${o.cid?`<button onclick="openCust('${o.cid}')" class="text-blue-700 cursor-pointer">${esc(o.cname)}</button>`:esc(o.cname||'زبون نقدي')}</div>${o.note?`<div class="text-[11px] text-zinc-500">${esc(o.note)}</div>`:''}${itemChips(o.items)}</div><div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0"><div class="flex gap-3 text-xs"><div><span class="text-zinc-400 block">الإجمالي</span><strong>${cf(o.total)}</strong></div><div><span class="text-zinc-400 block">المدفوع</span><strong class="text-emerald-700">${cf(o.paid)}</strong></div><div><span class="text-zinc-400 block">المتبقي</span><strong class="${o.rem>0?'text-rose-600':'text-zinc-400'}">${cf(o.rem)}</strong></div></div><div class="flex gap-1.5"><button onclick="issueOrPrevInv('${o.id}')" class="btn b-am text-zinc-950">${o.invId?'الفاتورة':'إصدار فاتورة'}</button>${can('del')?`<button onclick="delOrd('${o.id}')" class="btn b-rs">حذف</button>`:''}</div></div></div>`;}).join('')}</div>`;
+  el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد مبيعات</div>':`<div class="space-y-2.5">${list.map(o=>{const[lb,cl]=stBadge(o.st,o.pm);return`<div class="panel p-3.5 border-r-4 border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="space-y-0.5 min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-black text-sm num">${esc(o.num)}</span>${o.invNum?`<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold num">${esc(o.invNum)}</span>`:'<span class="px-2 py-0.5 rounded bg-stone-100 text-zinc-600 text-[10px] font-bold">غير مفوترة</span>'}<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span><span class="text-xs text-zinc-400 num">${esc(fmtDate(o.date))}</span>${byBadge(o.by)}</div><div class="text-sm font-bold">${(isAdmin()&&o.cid)?`<button onclick="openCust('${o.cid}')" class="text-blue-700 cursor-pointer">${esc(o.cname)}</button>`:esc(o.cname||'زبون نقدي')}</div>${o.note?`<div class="text-[11px] text-zinc-500">${esc(o.note)}</div>`:''}${itemChips(o.items)}</div><div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0"><div class="flex gap-3 text-xs"><div><span class="text-zinc-400 block">الإجمالي</span><strong>${cf(o.total)}</strong></div><div><span class="text-zinc-400 block">المدفوع</span><strong class="text-emerald-700">${cf(o.paid)}</strong></div><div><span class="text-zinc-400 block">المتبقي</span><strong class="${o.rem>0?'text-rose-600':'text-zinc-400'}">${cf(o.rem)}</strong></div></div><div class="flex gap-1.5"><button onclick="issueOrPrevInv('${o.id}')" class="btn b-am text-zinc-950">${o.invId?'الفاتورة':'إصدار فاتورة'}</button>${can('del')?`<button onclick="delOrd('${o.id}')" class="btn b-rs">حذف</button>`:''}</div></div></div>`;}).join('')}</div>`;
 }
 
 function openOrdModal(preC=''){
   if(!D.prod.length){toast('أضف أصناف المحطة في الخزانات والمستودع أولاً','warn');go('warehouse');return;}
-  if(!D.prod.some(p=>(Number(p.qty)||0)>0)){toast('لا توجد كميات متوفرة — استلم توريداً من مورد أولاً','err');go('suppliers');return;}
+  if(!D.prod.some(p=>(Number(p.qty)||0)>0)){toast(isAdmin()?'لا توجد كميات متوفرة — استلم توريداً من مورد أولاً':'لا توجد كميات متوفرة — أضف كمية في المستودع أولاً','err');go(isAdmin()?'suppliers':'warehouse');return;}
   draft=[];pickQ='';pickCat='all';
   modal(`<div class="p-4 border-b flex justify-between bg-[#18181b] text-white border-b-4 border-amber-500"><h3 class="font-black">عملية بيع / طلبية جديدة (<span class="num text-amber-400">${esc(D.s.ordP+D.s.nOrd)}</span>)</h3><button onclick="closeM()" class="cursor-pointer text-amber-400 font-black">×</button></div>
     <form onsubmit="saveOrd(event)" class="p-4 space-y-3 max-h-[84vh] overflow-y-auto">
@@ -762,7 +766,7 @@ function delInv(id){
 
 function prevInv(id){
   const v=byId(D.invs,id);if(!v)return;
-  const s=D.s,c=v.cid?byId(D.cust,v.cid):null,cBal=c?cStats(c.id).bal:null,ph=c?.phone||v.cph||'',addr=c?.addr||v.caddr||'',items=v.items||[],tQty=rn(items.reduce((a,x)=>a+(Number(x.qty)||0),0));
+  const s=D.s,c=v.cid?byId(D.cust,v.cid):null,cBal=(isAdmin()&&c)?cStats(c.id).bal:null,ph=c?.phone||v.cph||'',addr=c?.addr||v.caddr||'',items=v.items||[],tQty=rn(items.reduce((a,x)=>a+(Number(x.qty)||0),0));
   const [stLabel,stCl]=stBadge(v.st,v.pm),hasExtra=(Number(v.rem)||0)>0||(Number(v.paid)||0)!==(Number(v.total)||0);
   const waMsg=`*${bName()} - فاتورة ${v.invNum}*\nالزبون: *${v.cname}*\nالتاريخ: ${fmtDate(v.date)}\n------------------\n${items.map(x=>`${x.name}: ${nf(x.qty)} ${x.unit||''} × ${cfp(x.pr)} = ${cfp(x.tot)}`).join('\n')}\n------------------\n*الإجمالي: ${cfp(v.total)}*${hasExtra?`\nالمدفوع: ${cfp(v.paid)}\nالمتبقي: ${cfp(v.rem)}`:''}${cBal!==null&&cBal>0?`\nالرصيد الكلي: *${cfp(cBal)}*`:''}`;
   const body=`<div>
@@ -784,7 +788,7 @@ function prevInv(id){
         <span class="text-sm font-extrabold text-zinc-300">الإجمالي النهائي للفاتورة</span>
         <span class="text-xl font-black text-amber-400 num">${esc(cfp(v.total))}</span>
       </div>
-      ${(hasExtra||(cBal!==null&&cBal>0))?`<div class="grid grid-cols-3 gap-2 text-center text-xs">
+      ${(hasExtra||(cBal!==null&&cBal>0))?`<div class="grid ${cBal!==null?'grid-cols-3':'grid-cols-2'} gap-2 text-center text-xs">
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5"><div class="text-[10px] text-emerald-800 font-bold">المدفوع</div><div class="text-sm font-black text-emerald-700">${cf(v.paid)}</div></div>
         <div class="rounded-xl border border-rose-200 bg-rose-50 p-2.5"><div class="text-[10px] text-rose-800 font-bold">المتبقي من الفاتورة</div><div class="text-sm font-black text-rose-700">${cf(v.rem)}</div></div>
         ${cBal!==null?`<div class="rounded-xl border border-amber-200 bg-amber-50 p-2.5"><div class="text-[10px] text-amber-900 font-bold">الرصيد الكلي</div><div class="text-sm font-black text-zinc-900">${cf(cBal)}</div></div>`:''}
@@ -795,7 +799,6 @@ function prevInv(id){
   </div>`;
   docModal(`فاتورة ${v.invNum}`,body,{ph,msg:waMsg});
 }
-
 function vCustShell(){
   const s=dashStats();
   return `<div class="grid grid-cols-3 gap-3"><div class="panel p-3.5 border-r-4 border-blue-600"><div class="text-xs text-zinc-500">الزبائن والشركات</div><div class="text-lg font-black mt-1 num">${D.cust.length}</div></div><div class="panel p-3.5 border-r-4 border-rose-600"><div class="text-xs text-zinc-500">مدينون</div><div class="text-lg font-black text-rose-600 mt-1 num">${s.debtors.length}</div></div><div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500">الديون لنا</div><div class="text-lg font-black text-rose-600 mt-1">${cf(s.debts)}</div></div></div>
@@ -953,6 +956,7 @@ function saveSup(e,id){
 }
 
 function openPurModal(preS=''){
+  if(!isAdmin()){toast('هذا القسم للمدير فقط','warn');return;}
   if(!D.prod.length){toast('أضف أصنافاً في الخزانات والمستودع أولاً','warn');go('warehouse');return;}
   if(!D.sup.length){toast('أضف مورداً أولاً لتوثيق الاستلام رسمياً','warn');go('suppliers');openSupModal();return;}
   draft=[];pickQ='';pickCat='all';
@@ -1051,7 +1055,7 @@ function prevDebtBond(id){
     <div class="grid grid-cols-3 gap-2 text-center"><div class="rounded-xl bg-stone-100 p-2.5"><div class="text-[10px] text-zinc-500">الإجمالي</div><div class="font-black">${cf(p.total)}</div></div><div class="rounded-xl bg-emerald-50 p-2.5"><div class="text-[10px] text-emerald-700">المدفوع</div><div class="font-black text-emerald-700">${cf(pd)}</div></div><div class="rounded-xl ${rm>0?'bg-rose-700':'bg-emerald-700'} text-white p-2.5"><div class="text-[10px] opacity-80">المتبقي</div><div class="font-black">${cf(rm)}</div></div></div>
   </div><div class="px-5 py-2.5 bg-stone-100 border-t flex justify-between text-[11px] font-bold text-zinc-500"><span>الموظف: <strong>${esc(p.by||'—')}</strong></span><span>${esc(s.foot)}</span></div></div>`,{ph:sup?.phone||'',msg:waMsg},'bg-[#18181b]',rm>0?`<button onclick="openBondPayModal('${p.id}')" class="btn b-am text-zinc-950 text-[11px]">تسديد السند</button>`:'');
 }
-function prevPur(id){const p=byId(D.pur,id);if(!p)return;if(p.bondNum){prevDebtBond(id);return;}const pv=D.spay.find(x=>x.purId===id);if(pv)prevPv(pv.id);else prevDebtBond(id);}
+function prevPur(id){if(!isAdmin())return;const p=byId(D.pur,id);if(!p)return;if(p.bondNum){prevDebtBond(id);return;}const pv=D.spay.find(x=>x.purId===id);if(pv)prevPv(pv.id);else prevDebtBond(id);}
 function prevPv(id){
   const p=byId(D.spay,id);if(!p)return;const s=D.s,sup=byId(D.sup,p.sid),items=p.items||[],acc=p.isCashPur?'#059669':'#ea580c';
   docModal(`إيصال دفع ${p.num}`,`<div>${docBanner(p.isCashPur?'إيصال توريد نقدي':'إيصال تسديد سند','PAYMENT VOUCHER',p.num,fmtDate(p.date),acc)}
@@ -1070,20 +1074,39 @@ function prevSStmt(id){
 
 function vWhShell(){
   const s=dashStats();
-  return `<div class="grid grid-cols-3 gap-3"><div class="panel p-3.5 border-r-4 border-teal-600"><div class="text-xs text-zinc-500">الأصناف والخزانات</div><div class="text-lg font-black mt-1 num">${D.prod.length}</div></div><div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500">قيمة التكلفة</div><div class="text-lg font-black text-amber-800 mt-1">${cf(s.wCost)}</div></div><div class="panel p-3.5 border-r-4 border-emerald-600"><div class="text-xs text-zinc-500">القيمة البيعية</div><div class="text-lg font-black text-emerald-700 mt-1">${cf(s.wSell)}</div></div></div>
-  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2"><button onclick="openProdModal()" class="btn b-tl py-2.5 text-xs">+ إضافة خزان / صنف</button><button onclick="openPurModal()" class="btn b-gn py-2.5 text-xs">+ توريد من مورد</button><button onclick="seedStarterItems()" class="col-span-2 sm:col-span-1 btn b-dk text-amber-300 py-2.5 text-xs">تعبئة أصناف المحطة</button></div>
+  return `${isAdmin()?`<div class="grid grid-cols-3 gap-3"><div class="panel p-3.5 border-r-4 border-teal-600"><div class="text-xs text-zinc-500">الأصناف والخزانات</div><div class="text-lg font-black mt-1 num">${D.prod.length}</div></div><div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500">قيمة التكلفة</div><div class="text-lg font-black text-amber-800 mt-1">${cf(s.wCost)}</div></div><div class="panel p-3.5 border-r-4 border-emerald-600"><div class="text-xs text-zinc-500">القيمة البيعية</div><div class="text-lg font-black text-emerald-700 mt-1">${cf(s.wSell)}</div></div></div>`:`<div class="grid grid-cols-2 gap-3"><div class="panel p-3.5 border-r-4 border-teal-600"><div class="text-xs text-zinc-500">الأصناف والخزانات</div><div class="text-lg font-black mt-1 num">${D.prod.length}</div></div><div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500">منخفض / نافذ</div><div class="text-lg font-black text-amber-700 mt-1 num">${s.low.length}</div></div></div>`}
+  <div class="grid ${isAdmin()?'grid-cols-2 sm:grid-cols-3':'grid-cols-2'} gap-2"><button onclick="openProdModal()" class="btn b-tl py-2.5 text-xs">+ إضافة خزان / صنف</button>${isAdmin()?'<button onclick="openPurModal()" class="btn b-gn py-2.5 text-xs">+ توريد من مورد</button>':''}<button onclick="seedStarterItems()" class="${isAdmin()?'col-span-2 sm:col-span-1 ':''}btn b-dk text-amber-300 py-2.5 text-xs">تعبئة أصناف المحطة</button></div>
   <div class="panel p-1.5 grid grid-cols-2 gap-1.5 text-xs font-extrabold"><button onclick="tabWh='items';render()" class="py-2 rounded-xl cursor-pointer ${tabWh==='items'?'bg-teal-700 text-white':'text-zinc-600'}">الخزانات والأصناف (${D.prod.length})</button><button onclick="tabWh='moves';render()" class="py-2 rounded-xl cursor-pointer ${tabWh==='moves'?'bg-[#18181b] text-amber-400':'text-zinc-600'}">حركة المخزون</button></div>
   <div class="panel p-3 flex flex-wrap gap-2"><input value="${esc(F.wq)}" oninput="F.wq=this.value;rWhList()" placeholder="بحث..." class="inp flex-1 min-w-[150px] bg-stone-50"/>${tabWh==='items'?`<select onchange="F.wc=this.value;rWhList()" class="inp bg-stone-50 text-xs font-bold"><option value="all">كل الأقسام</option>${PROD_CATS.map(c=>`<option ${F.wc===c?'selected':''}>${c}</option>`).join('')}</select><select onchange="F.ws=this.value;rWhList()" class="inp bg-stone-50 text-xs font-bold"><option value="all">كل الحالات</option><option value="ok">متوفر</option><option value="low">منخفض</option><option value="out">نافذ</option></select>`:''}</div><div id="wh-list" class="min-h-[45vh]"></div>`;
 }
 function rWhList(){
   const el=$('wh-list');if(!el)return;const q=F.wq.trim().toLowerCase();
   if(tabWh==='moves'){
-    const mv=[];D.pur.forEach(p=>(p.items||[]).forEach(x=>mv.push({t:'in',dt:p.date,ts:p.ts||0,ref:p.bondNum||p.num,name:x.name,unit:x.unit||'',qty:x.qty,who:p.sname,by:p.by,id:p.id})));D.ord.forEach(o=>(o.items||[]).forEach(x=>mv.push({t:'out',dt:o.date,ts:o.ts||0,ref:o.num,name:x.name,unit:x.unit||'',qty:x.qty,who:o.cname||'زبون نقدي',by:o.by,id:o.id})));
+    const mv=[];D.pur.forEach(p=>(p.items||[]).forEach(x=>mv.push({t:'in',dt:p.date,ts:p.ts||0,ref:p.bondNum||p.num,name:x.name,unit:x.unit||'',qty:x.qty,who:isAdmin()?p.sname:'إضافة للمستودع',by:p.by,id:p.id})));D.ord.forEach(o=>(o.items||[]).forEach(x=>mv.push({t:'out',dt:o.date,ts:o.ts||0,ref:o.num,name:x.name,unit:x.unit||'',qty:x.qty,who:o.cname||'زبون نقدي',by:o.by,id:o.id})));
     const list=mv.filter(m=>!q||(m.name||'').toLowerCase().includes(q)||(m.ref||'').toLowerCase().includes(q)).sort((a,b)=>b.ts-a.ts);
-    el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد حركات</div>':`<div class="panel divide-y">${list.map(m=>`<div class="p-3.5 flex justify-between items-center gap-2 border-r-4 ${m.t==='in'?'border-emerald-600':'border-amber-500'}"><div><div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${m.t==='in'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-900'}">${m.t==='in'?'توريد +':'مبيعات -'}</span><span class="font-extrabold text-sm">${esc(m.name)}</span>${byBadge(m.by)}</div><div class="text-xs text-zinc-500 mt-0.5"><span class="num font-bold">${esc(m.ref)}</span> • <span class="num">${esc(fmtDate(m.dt))}</span> • ${esc(m.who)}</div></div><div class="flex items-center gap-2 shrink-0"><strong class="num ${m.t==='in'?'text-emerald-700':'text-rose-600'}">${m.t==='in'?'+':'-'}${nf(m.qty)} ${esc(m.unit)}</strong><button onclick="${m.t==='in'?`prevPur('${m.id}')`:`issueOrPrevInv('${m.id}')`}" class="btn b-lt">المستند</button></div></div>`).join('')}</div>`;return;
+    el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد حركات</div>':`<div class="panel divide-y">${list.map(m=>`<div class="p-3.5 flex justify-between items-center gap-2 border-r-4 ${m.t==='in'?'border-emerald-600':'border-amber-500'}"><div><div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${m.t==='in'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-900'}">${m.t==='in'?'توريد +':'مبيعات -'}</span><span class="font-extrabold text-sm">${esc(m.name)}</span>${byBadge(m.by)}</div><div class="text-xs text-zinc-500 mt-0.5"><span class="num font-bold">${esc(m.ref)}</span> • <span class="num">${esc(fmtDate(m.dt))}</span> • ${esc(m.who)}</div></div><div class="flex items-center gap-2 shrink-0"><strong class="num ${m.t==='in'?'text-emerald-700':'text-rose-600'}">${m.t==='in'?'+':'-'}${nf(m.qty)} ${esc(m.unit)}</strong>${(m.t==='out'||isAdmin())?`<button onclick="${m.t==='in'?`prevPur('${m.id}')`:`issueOrPrevInv('${m.id}')`}" class="btn b-lt">المستند</button>`:''}</div></div>`).join('')}</div>`;return;
   }
   const list=D.prod.filter(p=>(F.wc==='all'||p.cat===F.wc)&&(F.ws==='all'||skBadge(p)[0]===F.ws)&&(!q||(p.name||'').toLowerCase().includes(q)));
-  el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد أصناف</div>':`<div class="space-y-2.5">${list.map(p=>{const[,lb,cl]=skBadge(p);return`<div class="panel p-3.5 border-r-4 border-teal-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div><div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded text-[10px] font-extrabold border ${catStyle(p.cat)}">${esc(p.cat||'وقود')}</span><span class="font-black">${esc(p.name)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span>${p.qtyLocked?'<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-zinc-600 border">الكمية مقفلة</span>':''}</div><div class="text-xs text-zinc-500 mt-1">التكلفة: ${cf(p.cost)} • البيع: <strong class="text-zinc-900">${cf(p.sell)}</strong> • الرصيد: <strong class="num text-teal-800">${nf(p.qty)} ${esc(p.unit||'')}</strong></div></div><div class="flex gap-1.5"><button onclick="openProdModal('${p.id}')" class="btn b-lt">تعديل</button>${can('del')?`<button onclick="delProd('${p.id}')" class="btn b-rs">حذف</button>`:''}</div></div>`;}).join('')}</div>`;
+  el.innerHTML=!list.length?'<div class="panel p-10 text-center text-zinc-400 text-sm">لا توجد أصناف</div>':`<div class="space-y-2.5">${list.map(p=>{const[,lb,cl]=skBadge(p);return`<div class="panel p-3.5 border-r-4 border-teal-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div><div class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded text-[10px] font-extrabold border ${catStyle(p.cat)}">${esc(p.cat||'وقود')}</span><span class="font-black">${esc(p.name)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cl}">${lb}</span></div><div class="text-xs text-zinc-500 mt-1">${isAdmin()?`التكلفة: ${cf(p.cost)} • `:''}البيع: <strong class="text-zinc-900">${cf(p.sell)}</strong> • الرصيد: <strong class="num text-teal-800">${nf(p.qty)} ${esc(p.unit||'')}</strong></div></div><div class="flex gap-1.5"><button onclick="openAddStockModal('${p.id}')" class="btn b-gn">+ إضافة كمية</button><button onclick="openProdModal('${p.id}')" class="btn b-lt">تعديل</button>${can('del')?`<button onclick="delProd('${p.id}')" class="btn b-rs">حذف</button>`:''}</div></div>`;}).join('')}</div>`;
+}
+function openAddStockModal(id){
+  const p=byId(D.prod,id);if(!p)return;
+  modal(`<div class="p-4 border-b flex justify-between bg-emerald-700 text-white"><h3 class="font-extrabold">إضافة كمية للمستودع</h3><button onclick="closeM()" class="cursor-pointer">×</button></div>
+    <form onsubmit="saveAddStock(event,'${p.id}')" class="p-4 space-y-3">
+      <div class="rounded-xl bg-stone-50 border p-3 flex justify-between items-center text-xs"><strong class="text-sm text-zinc-900">${esc(p.name)}</strong><span class="font-bold text-teal-800">الرصيد الحالي: <strong class="num">${nf(p.qty)}</strong> ${esc(p.unit||'')}</span></div>
+      <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">الكمية المضافة (${esc(p.unit||'عدد')}) *</label><input id="as-q" type="number" min="0.01" step="any" required placeholder="0" class="inp w-full font-black text-emerald-700 num"/></div>
+      <input id="as-n" placeholder="ملاحظة (اختياري)..." class="inp w-full"/>
+      <div class="flex justify-end gap-2"><button type="button" onclick="closeM()" class="btn b-lt px-4 py-2">إلغاء</button><button class="btn b-gn px-5 py-2">تأكيد الإضافة</button></div>
+    </form>`,'max-w-sm');
+  setTimeout(()=>$('as-q')?.focus(),50);
+}
+function saveAddStock(e,id){
+  e.preventDefault();const p=byId(D.prod,id),q=rn(Number($('as-q').value)||0),note=$('as-n').value.trim();
+  if(!p||q<=0)return;
+  p.qty=rn((Number(p.qty)||0)+q);p.qtyLocked=true;
+  sbUpsert('prod',[p]);
+  logAct('wh','إضافة كمية للمستودع',`إضافة ${nf(q)} ${p.unit||''} إلى «${p.name}» (الرصيد الجديد: ${nf(p.qty)})`,'',{summary:[['الصنف',p.name],['الكمية المضافة',nf(q)+' '+(p.unit||''),'text-emerald-700'],['الرصيد بعد الإضافة',nf(p.qty)+' '+(p.unit||'')]],note});
+  save();closeM();render();toast(`تمت إضافة ${nf(q)} ${p.unit||''} إلى ${p.name}`);
 }
 function openProdModal(id=''){
   const p=id?byId(D.prod,id):null,locked=!!(p&&p.qtyLocked);
@@ -1094,8 +1117,8 @@ function openProdModal(id=''){
         <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">القسم</label><select id="pcat" class="inp w-full font-bold">${PROD_CATS.map(c=>`<option ${p?.cat===c?'selected':''}>${c}</option>`).join('')}</select></div>
         <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">الوحدة</label><select id="punit" class="inp w-full font-bold">${UNITS.map(u=>`<option ${p?.unit===u?'selected':''}>${u}</option>`).join('')}</select></div>
       </div>
-      <div class="grid grid-cols-2 gap-2.5">
-        <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">سعر التكلفة</label><input id="pc1" type="number" min="0" step="any" required value="${p?Number(p.cost)||0:0}" class="inp w-full num"/></div>
+      <div class="grid ${isAdmin()?'grid-cols-2':'grid-cols-1'} gap-2.5">
+        ${isAdmin()?`<div><label class="text-[11px] font-bold text-zinc-600 block mb-1">سعر التكلفة</label><input id="pc1" type="number" min="0" step="any" required value="${p?Number(p.cost)||0:0}" class="inp w-full num"/></div>`:''}
         <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">سعر البيع</label><input id="ps1" type="number" min="0" step="any" required value="${p?Number(p.sell)||0:0}" class="inp w-full num"/></div>
       </div>
       <div class="grid grid-cols-3 gap-2">
@@ -1103,14 +1126,15 @@ function openProdModal(id=''){
         <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">سعة الخزان</label><input id="pcap" type="number" min="0" step="any" value="${p?Number(p.cap)||10000:10000}" class="inp w-full num"/></div>
         <div><label class="text-[11px] font-bold text-zinc-600 block mb-1">حد التنبيه</label><input id="pm1" type="number" min="0" step="any" value="${p?Number(p.min)||5:5}" class="inp w-full num"/></div>
       </div>
-      ${locked?'<div class="text-[11px] bg-amber-50 border border-amber-200 rounded-xl p-2 text-amber-900 font-bold">الكمية مقفلة — لزيادة الرصيد استخدم زر «توريد من مورد».</div>':''}
+      ${locked?'<div class="text-[11px] bg-amber-50 border border-amber-200 rounded-xl p-2 text-amber-900 font-bold">لزيادة الرصيد استخدم زر «+ إضافة كمية» بجانب الصنف.</div>':''}
       <div class="flex justify-end gap-2"><button type="button" onclick="closeM()" class="btn b-lt px-4 py-2">إلغاء</button><button class="btn b-tl px-5 py-2">حفظ</button></div>
     </form>`);
 }
 function saveProd(e,id){
   e.preventDefault();const ex=id?byId(D.prod,id):null,locked=!!(ex&&ex.qtyLocked);
   const enteredQty=locked?Number(ex.qty)||0:Math.max(0,Number($('pq1')?.value)||0),nowLocked=locked||(enteredQty>0);
-  const obj={name:$('pn1').value.trim(),cat:$('pcat').value,unit:$('punit').value,cost:Number($('pc1').value)||0,sell:Number($('ps1').value)||0,qty:enteredQty,cap:Number($('pcap').value)||10000,qtyLocked:nowLocked,min:Math.max(0,Number($('pm1').value)||0)};
+  const costVal=isAdmin()?(Number($('pc1')?.value)||0):(ex?Number(ex.cost)||0:0);
+  const obj={name:$('pn1').value.trim(),cat:$('pcat').value,unit:$('punit').value,cost:costVal,sell:Number($('ps1').value)||0,qty:enteredQty,cap:Number($('pcap').value)||10000,qtyLocked:nowLocked,min:Math.max(0,Number($('pm1').value)||0)};
   if(!obj.name)return;
   let saved;
   if(id&&ex){const i=D.prod.findIndex(x=>x.id===id);if(i>-1){D.prod[i]={...D.prod[i],...obj};saved=D.prod[i];}logAct('wh','تعديل صنف',`تعديل «${obj.name}»`);}
@@ -1149,19 +1173,19 @@ function openNotifReport(id){
 
 function vStaffShell(){
   return `<div class="flex justify-between items-center"><h2 class="font-black text-base">إدارة عمال وموظفي المحطة</h2><button onclick="openEmpModal()" class="btn b-vi py-2 px-4">+ إضافة موظف</button></div>
-  <div class="space-y-2.5">${D.users.map(u=>{const isMe=curUser&&curUser.id===u.id;return`<div class="panel p-4 border-r-4 ${u.active?'border-violet-600':'border-stone-300 opacity-75'} flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="flex items-center gap-2"><span class="font-black">${esc(u.name)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900">${u.role==='admin'?'مدير':esc(u.title||'موظف')}</span></div><div class="text-xs text-zinc-500 mt-1">رمز PIN: <strong class="num text-zinc-900">${esc(u.pin)}</strong></div></div><div class="flex gap-1.5"><button onclick="openEmpModal('${u.id}')" class="btn b-lt">تعديل</button>${!isMe?`<button onclick="toggleEmp('${u.id}')" class="btn b-am text-zinc-950">${u.active?'إيقاف':'تفعيل'}</button><button onclick="delEmp('${u.id}')" class="btn b-rs">حذف</button>`:''}</div></div>`;}).join('')}</div>`;
+  <div class="space-y-2.5">${D.users.map(u=>{const isMe=curUser&&curUser.id===u.id;return`<div class="panel p-4 border-r-4 ${u.active?'border-violet-600':'border-stone-300 opacity-75'} flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><div class="flex items-center gap-2"><span class="font-black">${esc(u.name)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900">${u.role==='admin'?'مدير':esc(u.title||'موظف')}</span></div><div class="text-xs text-zinc-500 mt-1">رمز PIN: <strong class="num text-zinc-900">${esc(u.pin)}</strong>${u.role!=='admin'?' • صلاحية: البيع، الفواتير، والمستودع فقط':''}</div></div><div class="flex gap-1.5"><button onclick="openEmpModal('${u.id}')" class="btn b-lt">تعديل</button>${!isMe?`<button onclick="toggleEmp('${u.id}')" class="btn b-am text-zinc-950">${u.active?'إيقاف':'تفعيل'}</button><button onclick="delEmp('${u.id}')" class="btn b-rs">حذف</button>`:''}</div></div>`;}).join('')}</div>`;
 }
 function openEmpModal(id=''){
   const u=id?byId(D.users,id):null;
   modal(`<div class="p-4 border-b flex justify-between bg-violet-700 text-white"><h3 class="font-extrabold">${u?'تعديل موظف':'إضافة موظف'}</h3><button onclick="closeM()" class="cursor-pointer">×</button></div>
-    <form onsubmit="saveEmp(event,'${id}')" class="p-4 space-y-3"><input id="enm" required value="${esc(u?.name||'')}" placeholder="الاسم *" class="inp w-full font-bold"/><div class="grid grid-cols-2 gap-2.5"><input id="etit" value="${esc(u?.title||'')}" placeholder="المسمى (عامل مضخة / محاسب)" class="inp"/><input id="epin" required inputmode="numeric" value="${esc(u?.pin||'')}" placeholder="رمز PIN *" class="inp font-black num"/></div>
-    <select id="erole" onchange="$('eperms').classList.toggle('hidden',this.value==='admin')" class="inp w-full font-bold"><option value="staff" ${!u||u.role==='staff'?'selected':''}>موظف</option><option value="admin" ${u?.role==='admin'?'selected':''}>مدير كامل</option></select>
-    <div id="eperms" class="p-3 rounded-xl bg-stone-50 border space-y-2 text-xs font-bold ${u?.role==='admin'?'hidden':''}"><label class="flex items-center gap-2"><input id="ep-del" type="checkbox" ${u?.perms?.del?'checked':''}/> السماح بالحذف</label><label class="flex items-center gap-2"><input id="ep-fin" type="checkbox" ${!u||u?.perms?.fin?'checked':''}/> إظهار الأرباح والصندوق</label><label class="flex items-center gap-2"><input id="ep-set" type="checkbox" ${u?.perms?.set?'checked':''}/> الإعدادات والنسخ الاحتياطي</label></div>
+    <form onsubmit="saveEmp(event,'${id}')" class="p-4 space-y-3"><input id="enm" required value="${esc(u?.name||'')}" placeholder="الاسم *" class="inp w-full font-bold"/><div class="grid grid-cols-2 gap-2.5"><input id="etit" value="${esc(u?.title||'')}" placeholder="المسمى (عامل مضخة / بائع)" class="inp"/><input id="epin" required inputmode="numeric" value="${esc(u?.pin||'')}" placeholder="رمز PIN *" class="inp font-black num"/></div>
+    <select id="erole" onchange="$('eperms').classList.toggle('hidden',this.value==='admin')" class="inp w-full font-bold"><option value="staff" ${!u||u.role==='staff'?'selected':''}>موظف (بيع + فواتير + مستودع فقط)</option><option value="admin" ${u?.role==='admin'?'selected':''}>مدير كامل</option></select>
+    <div id="eperms" class="p-3 rounded-xl bg-stone-50 border space-y-2 text-xs font-bold ${u?.role==='admin'?'hidden':''}"><div class="text-[11px] text-amber-800">الموظف لا يرى الأرباح أو الحسابات أو الديون أو الموردين أو المصاريف.</div><label class="flex items-center gap-2"><input id="ep-del" type="checkbox" ${u?.perms?.del?'checked':''}/> السماح بالحذف</label></div>
     <div class="flex justify-end gap-2"><button type="button" onclick="closeM()" class="btn b-lt px-4 py-2">إلغاء</button><button class="btn b-vi px-5 py-2">حفظ</button></div></form>`);
 }
 function saveEmp(e,id){
   e.preventDefault();const name=$('enm').value.trim(),title=$('etit').value.trim()||'موظف',pin=$('epin').value.trim(),role=$('erole').value;if(!name||!pin)return;
-  const perms=role==='admin'?{del:true,fin:true,set:true}:{del:$('ep-del').checked,fin:$('ep-fin').checked,set:$('ep-set').checked};
+  const perms=role==='admin'?{del:true,fin:true,set:true}:{del:$('ep-del').checked,fin:false,set:false};
   let saved;
   if(id){const i=D.users.findIndex(x=>x.id===id);if(i>-1){D.users[i]={...D.users[i],name,title,pin,role,perms};saved=D.users[i];if(curUser&&curUser.id===id)curUser=D.users[i];}}
   else{saved={id:uid('u'),name,title,pin,role,active:true,perms,ts:Date.now()};D.users.push(saved);}
@@ -1188,7 +1212,6 @@ function vSettings(){
         <button onclick="sbPushAll().then(()=>toast('تم رفع جميع البيانات إلى السيرفر'))" class="btn b-tl py-2.5 px-4">↑ رفع البيانات المحلية للسيرفر</button>
         <button onclick="exportBackup()" class="btn b-gn py-2.5 px-4">تنزيل نسخة احتياطية (JSON)</button>
         <label class="btn b-dk text-amber-300 py-2.5 px-4">استعادة نسخة احتياطية<input type="file" accept=".json" onchange="importBackup(event)" class="hidden"/></label>
-        <button onclick="confirmM('تصفير جميع البيانات','سيتم مسح كافة السجلات من الجهاز والسيرفر! هل أنت متأكد؟',()=>{D=clone(DEF);save();sbPushAll().then(()=>logout());})" class="btn b-rs py-2.5 px-4">تصفير النظام</button>
       </div>
     </div>
   </div>`;
@@ -1200,7 +1223,7 @@ function importBackup(e){const f=e.target.files?.[0];if(!f)return;const rd=new F
 
 document.addEventListener('DOMContentLoaded',async()=>{
   let savedUid=null;try{savedUid=localStorage.getItem(UKEY);}catch{}
-  if(savedUid){const u=D.users.find(x=>x.id===savedUid&&x.active);if(u){curUser=u;go('dashboard');}}
+  if(savedUid){const u=D.users.find(x=>x.id===savedUid&&x.active);if(u){curUser=u;go(isAdmin()?'dashboard':'orders');}}
   else showLogin();
   await syncFromServer(false);
 });
