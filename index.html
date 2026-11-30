@@ -31,7 +31,7 @@ span.num,strong.num,b.num{display:inline-block}
 </style>
 </head>
 <body class="bg-[#f5f4ef] text-zinc-900 antialiased">
-<div id="login-screen" class="fixed inset-0 z-[70] bg-[#141417] flex items-center justify-center p-4 overflow-y-auto hidden"></div>
+<div id="login-screen" class="fixed inset-0 z-[70] bg-[#141417] flex items-center justify-center p-4 overflow-y-auto"></div>
 <div id="drawer-bg" onclick="drw(0)" class="fixed inset-0 bg-zinc-950/60 z-40 hidden lg:hidden"></div>
 <aside id="drawer" class="fixed top-0 right-0 z-50 h-screen w-72 bg-[#18181b] text-zinc-200 flex flex-col transition-transform duration-200 translate-x-full lg:hidden border-l border-zinc-800">
   <div class="p-4 border-b border-zinc-800 flex items-center justify-between">
@@ -83,8 +83,7 @@ TBL={cust:'station_customers',sup:'station_suppliers',prod:'station_products',or
 C2S={byId:'by_id',qtyLocked:'qty_locked',invId:'inv_id',invNum:'inv_num',ordIds:'ord_ids',ordNums:'ord_nums',bondNum:'bond_num',payType:'pay_type',purId:'pur_id',purNum:'pur_num',purTotal:'pur_total',isCashPur:'is_cash_pur'},
 S2C=Object.fromEntries(Object.entries(C2S).map(([k,v])=>[v,k]));
 
-const LKEY='fuel_station_erp_sb_v1',UKEY='fuel_station_uid_v1',
-DEF_ADMIN=()=>({id:'u_admin',name:'مدير المحطة',title:'المدير العام',role:'admin',pin:'1234',active:true,perms:{del:true,set:true,fin:true},ts:Date.now()}),
+const DEF_ADMIN=()=>({id:'u_admin',name:'مدير المحطة',title:'المدير العام',role:'admin',pin:'1234',active:true,perms:{del:true,set:true,fin:true},ts:Date.now()}),
 DEF={
   s:{name:'محطة الوقود والخدمات',nameEn:'ENERGY FUEL STATION',sub:'بنزين • مازوت • غاز • زيوت • دواليب',logo:'',cur:'$',phone:'',addr:'',bank:'',iban:'',ordP:'SL-',invP:'INV-',rvP:'RV-',purP:'IN-',pvP:'PV-',dnP:'DB-',foot:'شكراً لزيارتكم — نتمنى لكم قيادة آمنة',nOrd:1001,nInv:2026001,nRv:1001,nPur:3001,nPv:2001,nDn:4001},
   cust:[],sup:[],prod:[],ord:[],invs:[],pay:[],pur:[],spay:[],exp:[],users:[DEF_ADMIN()],logs:[]
@@ -107,7 +106,7 @@ NAV=[
 ],
 LOG_CATS={ord:['مبيعات وعدادات','bg-amber-100 text-amber-900'],inv:['فواتير','bg-zinc-200 text-zinc-900'],pay:['قبض ودفع','bg-emerald-100 text-emerald-800'],wh:['خزانات ومستودع','bg-teal-100 text-teal-800'],exp:['مصاريف','bg-rose-100 text-rose-800'],crm:['زبائن وموردون','bg-blue-100 text-blue-800'],sys:['إدارة ونظام','bg-violet-100 text-violet-800']};
 
-let D=loadData(),curUser=null,view='dashboard',selC=null,tabC='inv',selS=null,tabS='debts',tabSup='debts',tabOrd='ord',tabWh='items',draft=[],pickQ='',pickCat='all',selOrds=new Set(),curWA=null,sbOnline=true,
+let D=clone(DEF),curUser=null,view='dashboard',selC=null,tabC='inv',selS=null,tabS='debts',tabSup='debts',tabOrd='ord',tabWh='items',draft=[],pickQ='',pickCat='all',selOrds=new Set(),curWA=null,sbOnline=false,
 F={oq:'',os:'all',cq:'',cd:'all',sq:'',sd:'all',sdb:'open',wq:'',wc:'all',ws:'all',lq:'',lu:'all',lc:'all',lr:'all'};
 
 function clone(o){return JSON.parse(JSON.stringify(o));}
@@ -118,7 +117,7 @@ function setSyncUI(st){
   sbOnline=(st==='ok');
   const btn=$('sync-btn'),ds=$('drw-sync');
   if(btn){btn.textContent=st==='busy'?'⋯':st==='ok'?'↻':'!';btn.className=`px-2.5 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-xs font-black cursor-pointer ${st==='ok'?'text-emerald-400':st==='busy'?'text-amber-400':'text-rose-400'}`;}
-  if(ds){ds.textContent=st==='busy'?'جاري المزامنة...':st==='ok'?'متصل بالسيرفر':'وضع محلي (أوفلاين)';ds.className=`text-[10px] font-bold ${st==='ok'?'text-emerald-400':st==='busy'?'text-amber-400':'text-rose-400'}`;}
+  if(ds){ds.textContent=st==='busy'?'جاري المزامنة...':st==='ok'?'متصل بالسيرفر':'غير متصل بالسيرفر';ds.className=`text-[10px] font-bold ${st==='ok'?'text-emerald-400':st==='busy'?'text-amber-400':'text-rose-400'}`;}
 }
 async function sbReq(path,opts={}){
   const res=await fetch(`${SB_URL}/${path}`,{...opts,headers:sbHeaders(opts.headers||{})});
@@ -129,11 +128,11 @@ async function sbReq(path,opts={}){
 async function sbUpsert(key,rows){
   const list=Array.isArray(rows)?rows:[rows];if(!list.length)return;
   try{await sbReq(TBL[key],{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(list.map(toRow))});setSyncUI('ok');}
-  catch(err){console.error('sbUpsert',key,err);setSyncUI('err');toast('تعذر الحفظ على السيرفر (حُفظ محلياً)','warn');}
+  catch(err){console.error('sbUpsert',key,err);setSyncUI('err');toast('تعذر الحفظ على السيرفر — تحقق من الإنترنت','err');}
 }
 async function sbDelete(key,id){
   try{await sbReq(`${TBL[key]}?id=eq.${encodeURIComponent(id)}`,{method:'DELETE',headers:{'Prefer':'return=minimal'}});setSyncUI('ok');}
-  catch(err){console.error('sbDelete',key,err);setSyncUI('err');}
+  catch(err){console.error('sbDelete',key,err);setSyncUI('err');toast('تعذر الحذف من السيرفر','err');}
 }
 async function sbDeleteWhere(key,col,val){
   try{await sbReq(`${TBL[key]}?${col}=eq.${encodeURIComponent(val)}`,{method:'DELETE',headers:{'Prefer':'return=minimal'}});setSyncUI('ok');}
@@ -145,7 +144,7 @@ async function sbClearTable(key){
 }
 async function sbSaveSettings(){
   try{await sbReq('station_settings',{method:'POST',headers:{'Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id:'main',data:D.s,updated_at:new Date().toISOString()}])});setSyncUI('ok');}
-  catch(err){console.error('sbSaveSettings',err);setSyncUI('err');}
+  catch(err){console.error('sbSaveSettings',err);setSyncUI('err');toast('تعذر حفظ الإعدادات على السيرفر','err');}
 }
 async function sbPushAll(){
   setSyncUI('busy');
@@ -172,14 +171,18 @@ async function syncFromServer(notify=false){
     keys.forEach((k,i)=>{next[k]=(allRows[i]||[]).map(fromRow);});
     if(!next.users.length){next.users=[DEF_ADMIN()];await sbUpsert('users',next.users);}
     D=hydrateData(next);
-    save();
-    if(curUser){const fresh=D.users.find(u=>u.id===curUser.id&&u.active);if(fresh)curUser=fresh;}
+    if(curUser){
+      const fresh=D.users.find(u=>u.id===curUser.id&&u.active);
+      if(fresh)curUser=fresh;
+      else{curUser=null;showLogin();toast('تم إيقاف هذا الحساب','warn');return;}
+    }
     setSyncUI('ok');
     if(curUser)render();else showLogin();
-    if(notify)toast('تمت المزامنة مع السيرفر بنجاح');
+    if(notify)toast('تم تحديث البيانات من السيرفر');
   }catch(err){
     console.error('syncFromServer',err);setSyncUI('err');
-    if(notify)toast('تعذر الاتصال بالسيرفر — تعمل على النسخة المحلية','warn');
+    if(!curUser)showLogin(true);
+    if(notify)toast('تعذر الاتصال بالسيرفر — تحقق من الإنترنت','err');
   }
 }
 
@@ -197,8 +200,7 @@ function hydrateData(p){
   });
   return o;
 }
-function loadData(){try{const r=localStorage.getItem(LKEY);return r?hydrateData(JSON.parse(r)):clone(DEF);}catch{return clone(DEF);}}
-function save(){try{localStorage.setItem(LKEY,JSON.stringify(D));}catch{toast('مساحة التخزين ممتلئة!','err');}}
+function save(){}
 
 const $=id=>document.getElementById(id),
 uid=(p='id')=>p+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),
@@ -226,7 +228,7 @@ function logAct(cat,act,det,ref='',meta=null){
   const lg={id:uid('lg'),ts:Date.now(),dt:today(),tm:nowTime(),uid:u.id,uname:u.name,urole:u.role==='admin'?'مدير':(u.title||'موظف'),cat,act,det,ref,meta,read:false};
   D.logs.unshift(lg);
   if(D.logs.length>500)D.logs.length=500;
-  save();updNotifBadge();sbUpsert('logs',[lg]);
+  updNotifBadge();sbUpsert('logs',[lg]);
 }
 function updNotifBadge(){
   const btn=$('hdr-notif'),b=$('notif-badge');
@@ -236,8 +238,17 @@ function updNotifBadge(){
   b.textContent=cnt>99?'99+':cnt;b.classList.toggle('hidden',cnt===0);
 }
 
-function showLogin(){
-  const sc=$('login-screen'),au=D.users.filter(u=>u.active),da=au.find(u=>u.id==='u_admin'&&u.pin==='1234');
+function showLoginLoading(){
+  const sc=$('login-screen');
+  sc.classList.remove('hidden');
+  sc.innerHTML=`<div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-zinc-800 overflow-hidden my-auto p-6 text-center space-y-3">
+    <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-zinc-950 flex items-center justify-center font-black text-2xl shadow">⛽</div>
+    <div class="text-base font-black text-zinc-900">جاري الاتصال بالسيرفر...</div>
+    <div class="text-xs font-bold text-zinc-500">يتم تحميل الحسابات والبيانات من السيرفر</div>
+  </div>`;
+}
+function showLogin(connErr=false){
+  const sc=$('login-screen'),au=D.users.filter(u=>u.active);
   sc.classList.remove('hidden');
   sc.innerHTML=`<div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-zinc-800 overflow-hidden my-auto">
     <div class="p-6 bg-[#18181b] text-white text-center space-y-2 border-b-4 border-amber-500">
@@ -246,12 +257,13 @@ function showLogin(){
       <p class="text-xs text-amber-300 font-bold">${esc(D.s.sub||'نظام إدارة المحطة السحابي')}</p>
     </div>
     <form onsubmit="doLogin(event)" class="p-5 space-y-4">
+      ${connErr?'<div class="text-xs text-center bg-rose-50 text-rose-700 border border-rose-200 rounded-xl p-2.5 font-bold">تعذر الاتصال بالسيرفر — تحقق من الإنترنت ثم اضغط تحديث</div>':''}
       <div><label class="text-xs font-extrabold text-zinc-600 block mb-1.5">اختر الموظف / الوردية</label>
         <select id="lg-u" required class="inp w-full bg-stone-50 font-bold">${au.map(u=>`<option value="${u.id}">${esc(u.name)} — ${u.role==='admin'?'مدير المحطة':esc(u.title||'موظف')}</option>`).join('')}</select></div>
       <div><label class="text-xs font-extrabold text-zinc-600 block mb-1.5">رمز الدخول (PIN)</label>
         <input id="lg-p" type="password" inputmode="numeric" required autocomplete="off" placeholder="••••" class="inp w-full bg-stone-50 text-center text-xl font-black tracking-widest num"/></div>
-      ${da?'<div class="text-[11px] text-center bg-amber-50 text-amber-900 border border-amber-200 rounded-xl p-2 font-bold">الرمز الافتراضي للمدير هو <span class="num font-black">1234</span></div>':''}
       <button class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 font-black text-sm cursor-pointer shadow">دخول إلى نظام المحطة</button>
+      <button type="button" onclick="showLoginLoading();syncFromServer(true)" class="w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-zinc-700 font-bold text-xs cursor-pointer">↻ تحديث الحسابات من السيرفر</button>
     </form></div>`;
   setTimeout(()=>$('lg-p')?.focus(),50);
 }
@@ -259,14 +271,14 @@ function doLogin(e){
   e.preventDefault();
   const id=$('lg-u').value,pin=$('lg-p').value.trim(),u=D.users.find(x=>x.id===id&&x.active);
   if(!u||String(u.pin)!==pin){toast('رمز الدخول غير صحيح','err');$('lg-p').value='';$('lg-p').focus();return;}
-  curUser=u;try{localStorage.setItem(UKEY,u.id);}catch{}
+  curUser=u;
   $('login-screen').classList.add('hidden');
   logAct('sys','تسجيل دخول',`دخل ${u.name} (${u.role==='admin'?'مدير':u.title||'موظف'})`,'',{summary:[['الموظف',u.name],['الصفة',u.role==='admin'?'مدير المحطة':(u.title||'موظف')]]});
   go(isAdmin()?'dashboard':'orders');toast(`أهلاً ${u.name}`);
 }
 function logout(){
   if(curUser)logAct('sys','تسجيل خروج',`خرج ${curUser.name}`);
-  curUser=null;try{localStorage.removeItem(UKEY);}catch{}
+  curUser=null;
   closeM();drw(0);showLogin();
 }
 function waClean(ph){let d=String(ph||'').replace(/[^\d]/g,'');if(!d)return'';if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('09')&&d.length===10)d='963'+d.slice(1);return d;}
@@ -1071,7 +1083,6 @@ function prevSStmt(id){
   <div class="p-4 space-y-3 bg-white"><div class="grid grid-cols-3 gap-2 text-center"><div class="rounded-xl bg-orange-50 p-2"><div class="text-[10px] text-orange-800">توريد</div><div class="text-sm font-black">${cf(tcr)}</div></div><div class="rounded-xl bg-emerald-50 p-2"><div class="text-[10px] text-emerald-700">دفع</div><div class="text-sm font-black">${cf(tdr)}</div></div><div class="rounded-xl bg-[#18181b] text-white p-2"><div class="text-[10px] text-amber-400">المتبقي</div><div class="text-sm font-black">${cf(st.bal)}</div></div></div>
   <div class="rounded-xl border overflow-hidden"><table class="w-full text-[10px] text-right table-fixed"><thead><tr class="bg-[#18181b] text-white"><th class="p-2 w-[18%]">السند</th><th class="p-2 w-[38%]">البيان</th><th class="p-2 w-[14%] text-center">توريد</th><th class="p-2 w-[14%] text-center">دفع</th><th class="p-2 w-[16%] text-left">الرصيد</th></tr></thead><tbody class="divide-y">${L.length?L.map(r=>`<tr><td class="p-2"><div class="font-bold num">${esc(r.ref)}</div><div class="text-[8px] text-zinc-400 num">${esc(fmtDate(r.dt))}</div></td><td class="p-2">${esc(r.desc)}</td><td class="p-2 text-center text-orange-700 num">${r.cr?nf(r.cr):'-'}</td><td class="p-2 text-center text-emerald-700 num">${r.dr?nf(r.dr):'-'}</td><td class="p-2 text-left font-black num">${nf(r.r)}</td></tr>`).join(''):'<tr><td colspan="5" class="p-4 text-center text-zinc-400">لا توجد حركات</td></tr>'}</tbody></table></div></div></div>`,{ph:s.phone||'',msg:`*${bName()}*\nكشف حساب المورد: *${s.name}*\nالمتبقي لكم: *${cfp(st.bal)}*`});
 }
-
 function vWhShell(){
   const s=dashStats();
   return `${isAdmin()?`<div class="grid grid-cols-3 gap-3"><div class="panel p-3.5 border-r-4 border-teal-600"><div class="text-xs text-zinc-500">الأصناف والخزانات</div><div class="text-lg font-black mt-1 num">${D.prod.length}</div></div><div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500">قيمة التكلفة</div><div class="text-lg font-black text-amber-800 mt-1">${cf(s.wCost)}</div></div><div class="panel p-3.5 border-r-4 border-emerald-600"><div class="text-xs text-zinc-500">القيمة البيعية</div><div class="text-lg font-black text-emerald-700 mt-1">${cf(s.wSell)}</div></div></div>`:`<div class="grid grid-cols-2 gap-3"><div class="panel p-3.5 border-r-4 border-teal-600"><div class="text-xs text-zinc-500">الأصناف والخزانات</div><div class="text-lg font-black mt-1 num">${D.prod.length}</div></div><div class="panel p-3.5 border-r-4 border-amber-500"><div class="text-xs text-zinc-500">منخفض / نافذ</div><div class="text-lg font-black text-amber-700 mt-1 num">${s.low.length}</div></div></div>`}
@@ -1206,10 +1217,10 @@ function vSettings(){
     </form>
     <div class="panel p-5 space-y-3 border-r-4 border-emerald-600">
       <h3 class="font-black text-base">المزامنة السحابية والنسخ الاحتياطي</h3>
-      <p class="text-xs text-zinc-600">النظام متصل مباشرة بسيرفر Supabase مع حفظ نسخة محلية سريعة. يمكنك المزامنة يدوياً أو تنزيل نسخة JSON احتياطية.</p>
+      <p class="text-xs text-zinc-600">جميع البيانات محفوظة مباشرة على سيرفر Supabase بدون تخزين محلي للجلسات. يمكنك التحديث يدوياً أو تنزيل نسخة JSON احتياطية.</p>
       <div class="flex flex-wrap gap-2">
         <button onclick="syncFromServer(true)" class="btn b-bl py-2.5 px-4">↻ سحب أحدث البيانات من السيرفر</button>
-        <button onclick="sbPushAll().then(()=>toast('تم رفع جميع البيانات إلى السيرفر'))" class="btn b-tl py-2.5 px-4">↑ رفع البيانات المحلية للسيرفر</button>
+        <button onclick="sbPushAll().then(()=>toast('تم رفع جميع البيانات إلى السيرفر'))" class="btn b-tl py-2.5 px-4">↑ إعادة رفع البيانات للسيرفر</button>
         <button onclick="exportBackup()" class="btn b-gn py-2.5 px-4">تنزيل نسخة احتياطية (JSON)</button>
         <label class="btn b-dk text-amber-300 py-2.5 px-4">استعادة نسخة احتياطية<input type="file" accept=".json" onchange="importBackup(event)" class="hidden"/></label>
       </div>
@@ -1222,9 +1233,8 @@ function exportBackup(){const blob=new Blob([JSON.stringify(D,null,2)],{type:'ap
 function importBackup(e){const f=e.target.files?.[0];if(!f)return;const rd=new FileReader();rd.onload=async ev=>{try{D=hydrateData(JSON.parse(ev.target.result));save();await sbPushAll();render();toast('تمت استعادة البيانات ورفعها للسيرفر');}catch{toast('ملف النسخة غير صالح','err');}};rd.readAsText(f);}
 
 document.addEventListener('DOMContentLoaded',async()=>{
-  let savedUid=null;try{savedUid=localStorage.getItem(UKEY);}catch{}
-  if(savedUid){const u=D.users.find(x=>x.id===savedUid&&x.active);if(u){curUser=u;go(isAdmin()?'dashboard':'orders');}}
-  else showLogin();
+  try{localStorage.removeItem('fuel_station_uid_v1');localStorage.removeItem('fuel_station_erp_sb_v1');}catch{}
+  showLoginLoading();
   await syncFromServer(false);
 });
 </script>
